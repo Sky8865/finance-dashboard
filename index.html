@@ -212,30 +212,31 @@ function addMo(d,m){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+m);ret
 function applyRec(){var ym=CUR(),ch=false;S.rec.forEach(r=>{if(r.last!==ym){var dd=Math.min(Math.max(+r.day||1,1),28);S.exp.push({d:ym+'-'+String(dd).padStart(2,'0'),c:r.c,n:r.n,a:r.a,auto:1});r.last=ym;ch=true}});if(ch)save()}
 function stats(){
  var open=sum(S.opening,x=>x.a),sav=sum(monthKeys().filter(k=>k<=CUR()),actual),cash=open+sav,
- mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds,fdNow),sip=sum(S.sip,x=>x.a),
+ mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow),sip=sum(S.sip,x=>x.a),
  nw=cash+mc+sc+gv+fv,lv=Math.floor(Math.max(nw,0)/1e5)+1,
  sk=allKeys().filter(k=>mExp(k)>0),avg=sk.length?sum(sk,mExp)/sk.length:0,cover=avg>0?cash/avg:0,
  res=S.reserve==null?100000:S.reserve,goal=Math.max(cash-res,0),
- parts=[['Cash',cash,'#56c2ff'],['Funds',mc,'#ff7aa8'],['Stocks',sc,'#ff8a3d'],['Gold',gv,'#ffd23f'],['FDs',fv,'#4f7cff']];
+ parts=[['Cash (savings)',cash,'#56c2ff'],['Funds',mc,'#ff7aa8'],['Stocks',sc,'#ff8a3d'],['Gold',gv,'#ffd23f'],['FDs',fv,'#4f7cff']];
  return {open:open,sav:sav,cash:cash,mc:mc,sc:sc,gv:gv,fv:fv,sip:sip,nw:nw,lv:lv,avg:avg,cover:cover,res:res,goal:goal,parts:parts,
   avgKnown:sk.length>0}
 }
 
 /* ---------- achievements ---------- */
-function achievements(){var s=stats(),mk=monthKeys();
+function achievements(){var s=stats(),mk=monthKeys(),now=CUR();
+ var streak=(n,f)=>{var ks=monthKeys().filter(k=>k<=now);for(var i=0;i<=ks.length-n;i++){if(ks.slice(i,i+n).every(f))return true}return false};
  return [
-  {e:'🌱',n:'First step',d:'Add your first month.',ok:S.months.length>0},
-  {e:'💰',n:'Lakh club',d:'Reach a net worth of ₹1,00,000.',ok:s.nw>=1e5},
-  {e:'💎',n:'Five lakh',d:'Reach a net worth of ₹5,00,000.',ok:s.nw>=5e5},
+  {e:'💎',n:'Five lakh',d:'Net worth reaches ₹5,00,000.',ok:s.nw>=5e5},
+  {e:'🏙️',n:'Ten lakh',d:'Net worth reaches ₹10,00,000.',ok:s.nw>=1e6},
   {e:'🛡️',n:'Shield up',d:'Cover 3 months of average spending.',ok:s.cover>=3},
   {e:'🏰',n:'Fortress',d:'Cover 6 months of average spending.',ok:s.cover>=6},
-  {e:'🎯',n:'Budget boss',d:'Finish a month within its budget.',ok:allKeys().some(k=>{var b=getM(k).budget;return b>0&&mExp(k)>0&&mExp(k)<=b})},
+  {e:'⚔️',n:'Budget streak',d:'Stay within budget for 3 months in a row.',ok:streak(3,k=>{var b=getM(k).budget;return b>0&&mExp(k)>0&&mExp(k)<=b})},
   {e:'📈',n:'Saver',d:'Save 20% or more of salary in one month.',ok:mk.some(k=>{var o=getM(k);return o.salary>0&&actual(k)/o.salary>=.2})},
-  {e:'🧩',n:'Diversified',d:'Hold 4 or more kinds of assets.',ok:s.parts.filter(p=>p[1]>0).length>=4},
-  {e:'🪙',n:'Gold hoarder',d:'Own 10 grams or more of gold.',ok:sum(S.gold,x=>x.g)>=10},
-  {e:'🛡',n:'Insured',d:'Add an insurance policy.',ok:S.ins.length>0},
+  {e:'🔁',n:'Consistent',d:'Positive savings for 3 months in a row.',ok:streak(3,k=>getM(k).salary>0&&actual(k)>0)},
+  {e:'🎯',n:'Goal crusher',d:'Reach your main goal target.',ok:S.target>0&&s.goal>=S.target},
+  {e:'🥇',n:'Gold 50',d:'Hold 50 grams of gold.',ok:sum(S.gold,x=>x.g)>=50},
+  {e:'🔒',n:'FD holder',d:'Have an FD mature or move to cash.',ok:S.fds.some(f=>f.moved||new Date(f.m)<=new Date())},
   {e:'🤝',n:'Debt free',d:'Settle every debt you owe.',ok:S.debts.some(d=>d.dir=='owe')&&S.debts.filter(d=>d.dir=='owe').every(d=>d.a-(d.p||0)<=0)},
-  {e:'🏆',n:'Level 5',d:'Reach level 5.',ok:s.lv>=5}
+  {e:'🧩',n:'Diversified',d:'Hold 4 or more kinds of assets.',ok:s.parts.filter(p=>p[1]>0).length>=4}
  ]}
 
 /* ---------- edit ---------- */
@@ -293,7 +294,7 @@ function home(){
   <div class="leg">${s.parts.map(q=>`<span><u style="background:${q[2]}"></u>${q[0]}</span>`).join('')}</div>
  </section>
  <div class="grid">
-  <div class="tile"><div class="tlbl"><span class="tic">🏦</span>Cash</div><b>${inr(s.cash)}</b></div>
+  <div class="tile"><div class="tlbl"><span class="tic">🏦</span>Cash (savings)</div><b>${inr(s.cash)}</b></div>
   <div class="tile"><div class="tlbl"><span class="tic">📈</span>Funds</div><b>${inr(s.mc)}</b></div>
   <div class="tile"><div class="tlbl"><span class="tic">📊</span>Stocks</div><b>${inr(s.sc)}</b></div>
   <div class="tile"><div class="tlbl"><span class="tic">🪙</span>Gold</div><b>${inr(s.gv)}</b></div>
@@ -319,7 +320,7 @@ function home(){
  <div class="card">
   <div class="hr"><div><div class="lbl">Months covered</div><div class="f" style="font-size:22px;margin-top:4px">${s.avgKnown?s.cover.toFixed(1):'—'}</div></div><small>goal 6</small></div>
   ${bar(s.cover/6*100,s.cover<3?'bad':'good')}
-  <small>How many months your cash lasts at your average monthly spend (${s.avgKnown?inr(s.avg):'add expenses to see'}).</small>
+  <small>Cash ÷ average monthly spend: how many months you could live on savings if income stopped.</small>
  </div>
 
  <div class="sec"><span>Achievements</span><span>${won} / ${A.length}</span></div>
@@ -350,7 +351,7 @@ function chartBlock(){var ks=allKeys().slice(-12);
  <div class="leg" style="margin-top:8px"><span><u style="background:var(--a1)"></u>Planned savings</span><span><u style="background:var(--a3)"></u>Emergency expense</span></div>`}
 
 function thisMonth(){var k=CUR(),o=getM(k),sp=mExp(k),bd=o.budget||0,ac=actual(k),left=bd?bd-sp:null;
- return `<div class="sec"><span>This month · ${mlabel(k)}</span></div><div class="card"><div class="stats3"><div><div class="lbl">Actual left</div><b class="${cls(ac)}">${inr(ac)}</b></div><div><div class="lbl">Spent (Spend)</div><b>${inr(sp)}</b></div><div><div class="lbl">Budget</div><b class="${left==null?'':cls(left)}">${left==null?'—':(left>=0?inr(left)+' left':inr(-left)+' over')}</b></div></div>${bd?bar(sp/bd*100,sp>bd?'bad':sp/bd>.8?'warn':'good'):''}</div>`}
+ return `<div class="sec"><span>This month · ${mlabel(k)}</span></div><div class="card"><div class="stats3" style="grid-template-columns:1fr 1fr"><div><div class="lbl">Spent (Spend)</div><b>${inr(sp)}</b></div><div><div class="lbl">Budget</div><b class="${left==null?'':cls(left)}">${left==null?'—':(left>=0?inr(left)+' left':inr(-left)+' over')}</b></div></div>${bd?bar(sp/bd*100,sp>bd?'bad':sp/bd>.8?'warn':'good'):''}</div>`}
 function months(){
  var keys=monthKeys().slice().reverse(),cnt=keys.length,sal=sum(keys,k=>getM(k).salary||0),used=sum(keys,mOut),sv=sum(keys,actual);
  var pend=monthKeys().filter(k=>k<CUR()&&!isClosed(k));
@@ -397,7 +398,7 @@ function spend(){
  <div class="mpick"><button data-act="mprev" aria-label="Previous month">‹</button><select id="msel">${keys.slice().reverse().map(x=>`<option value="${x}"${x==k?' selected':''}>${mlabel(x)}${isClosed(x)?' · closed':''}</option>`).join('')}</select><button data-act="mnext" aria-label="Next month">›</button></div>
  <div class="card">
   <div class="summary"><div><div class="lbl">Spent · ${mlabel(k)}</div><div class="big" style="font-size:28px">${inr(mt)}</div></div>
-   <div class="s" style="text-align:right"><small>Average / month</small><b>${sk2.length?inr(avg):'—'}</b></div></div>
+   <div class="s" style="text-align:right"><small>Avg / month · ${sk2.length} tracked month${sk2.length==1?'':'s'}</small><b>${sk2.length?inr(avg):'—'}</b></div></div>
   ${bd>0?bar(mt/bd*100,over?'bad':mt/bd>.8?'warn':'good'):''}
   <div class="fields" style="grid-template-columns:1fr auto;align-items:center"><small>${bd>0?(over?`<span class="n">${inr(mt-bd)} over budget</span>`:`${inr(bd-mt)} left of ${inr(bd)}`):'Monthly budget'}</small><input id="bud" type="number" inputmode="decimal" step="any" value="${bd||''}" placeholder="Budget ₹" style="width:130px;flex:none" ${cl?'disabled':''}></div>
  </div>
@@ -411,7 +412,7 @@ function spend(){
  <div class="sec"><span>By category</span></div>
  <div class="card">${rows.length?rows.map(n=>`<div class="row"><div class="ic">${cicon(n)}</div><div class="grow"><b>${n}</b>${bar(regular[n]/mx*100)}</div><div class="amt">${inr(regular[n])}</div></div>`).join(''):emptyBox('🧾','Nothing spent yet','Tap + to add your first expense.')}</div>
 
- ${recBlock()}
+ 
 
  <div class="sec"><span>${srch.trim()?'Results':'History'}</span><span>${src.length} entries</span></div><input id="srch" type="search" class="srch" placeholder="Search note, category or amount" value="${esc(srch)}">
  <div class="card">${src.length?Object.keys(groups).sort().reverse().map(d=>`<div class="dayh">${fmtD(d)}</div>`+groups[d].map(e=>{var idx=S.exp.indexOf(e),n=cname(e.c),fx=FIXED.indexOf(n)>-1;
@@ -457,8 +458,8 @@ function insView(){
  <div class="card" style="margin-top:10px">${p.pay.length?p.pay.map((x,j)=>({x,j})).sort((a,b)=>a.x.d<b.x.d?1:-1).map(({x,j})=>`<div class="row"><div class="grow"><div class="nm">${inr(x.a)}</div><div class="mt">${fmtD(x.d)}</div></div><button class="ico" data-act="edit" data-k="ins" data-i="0" data-j="${j}" aria-label="Edit">${ICO_EDIT}</button><button class="ico d" data-act="delpay" data-k="ins" data-i="0" data-j="${j}" aria-label="Remove">${ICO_DEL}</button></div>`).join(''):'<div class="empty">No payments yet.</div>'}</div>`}
 
 function fdView(){var L=S.fds.map((f,i)=>[f,i]).sort((a,b)=>a[0].m<b[0].m?-1:1),T=Date.now();
- return `<div class="card">${L.length?L.map(([f,i])=>{var dl=Math.ceil((new Date(f.m)-T)/864e5);
- return `<div class="row"><div class="grow"><div class="nm">${esc(f.n)}</div><div class="mt">${inr(f.a)} · ${f.r?f.r+'% p.a.':'rate not set'}</div><div class="mt">Matures ${fmtD(f.m)}</div></div><div class="rt"><div class="amt">${inr(fdEnd(f))}</div><span class="pill ${dueCls(dl)}">${dl<=0?'Matured':dl+' days left'}</span></div>${del('fds',i)}</div>`}).join(''):'<div class="empty">No fixed deposits yet.</div>'}</div>
+ return `<div class="card">${L.length?L.map(([f,i])=>{var dl=Math.ceil((new Date(f.m)-T)/864e5),mat=dl<=0;
+ return `<div class="row"><div class="grow"><div class="nm">${esc(f.n)}</div><div class="mt">${inr(f.a)} · ${f.r?f.r+'% p.a.':'rate not set'}</div><div class="mt">Matures ${fmtD(f.m)}</div></div><div class="rt"><div class="amt">${inr(fdEnd(f))}</div><span class="pill ${f.moved?'g':dueCls(dl)}">${f.moved?'In cash':mat?'Matured':dl+' days left'}</span></div>${del('fds',i)}</div>${mat&&!f.moved?`<button class="btn" data-act="fdcash" data-i="${i}" style="width:100%;margin:0 0 12px">Move ${inr(fdEnd(f))} to cash (savings)</button>`:''}`}).join(''):emptyBox('🔒','No fixed deposits','Add an FD below to track maturity.')}</div>
  <form data-k="fds"><input name="n" placeholder="Bank" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Amount ₹" required><input name="r" type="number" inputmode="decimal" step="any" placeholder="Rate %"><label class="lb">Start date<input name="s" type="date"></label><label class="lb">Maturity date<input name="m" type="date" required></label><button class="btn">Add FD</button></form>`}
 
 function sipView(){return `<div class="card"><div class="stats3"><div><div class="lbl">Per month</div><b>${inr(sum(S.sip,x=>x.a))}</b></div></div></div>
@@ -506,8 +507,7 @@ document.addEventListener('submit',ev=>{var f=ev.target,k=f.dataset.k;if(!k)retu
  else if(k=='gold'){S.gold.push({d:v.d,g:+v.g,r:+v.r,gst:+v.gst||0});toast('Gold added')}
  else if(k=='mf'||k=='st'){S[k].push({n:v.n.trim(),i:+v.i,c:v.c===''||v.c==null?+v.i:+v.c});toast('Added')}
  else if(k=='months'){if(S.months.some(o=>o.k==v.k)){toast('Month already exists');return}
-   var prev=S.months.filter(o=>o.k<v.k).sort((a,b)=>a.k<b.k?1:-1)[0];
-   S.months.push({k:v.k,salary:prev?prev.salary||0:0,planned:prev?prev.planned||0:0,budget:0,mexp:0});toast('Month added')}
+   S.months.push({k:v.k,salary:0,planned:0,budget:0,mexp:0});toast('Month added')}
  else if(k=='rec'){S.rec.push({n:v.n.trim(),c:v.c,a:+v.a,day:+v.day||1,last:''});applyRec();toast('Recurring added')}
  else if(k=='debts'){S.debts.push({n:v.n.trim(),a:+v.a,p:0,dir:v.dir});toast('Added')}
  else if(k=='fds'){S.fds.push({n:v.n.trim(),a:+v.a,r:+v.r||0,s:v.s,m:v.m});toast('FD added')}
@@ -544,6 +544,7 @@ document.addEventListener('click',ev=>{if(ev.target.id=='sheet')return sheet(fal
  if(a=='amt'){b.form.a.value=b.dataset.v;return}
  if(a=='note'){var nf=b.form;nf.n.value=b.dataset.v;nf.n.dispatchEvent(new Event('input',{bubbles:true}));return}
  if(a=='onbdone'){localStorage.setItem('lv-onb','1');render();return}
+ if(a=='fdcash'){var fd=S.fds[+i];if(!fd||fd.moved)return;if(!confirm('Move '+inr(fdEnd(fd))+' to cash savings?'))return;S.opening.push({n:'FD matured · '+fd.n,a:Math.round(fdEnd(fd)*100)/100});fd.moved=true;save();render();toast('Moved to cash savings');return}
  if(a=='tab')return go(b.dataset.t);
  if(a=='sub'){sub=b.dataset.s;render();return}
  if(a=='ach'){achSel=achSel==+i?-1:+i;render();return}
