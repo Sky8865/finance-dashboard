@@ -388,7 +388,7 @@ function spend(){
  var keys=allKeys(),k=selM&&keys.indexOf(selM)>-1?selM:CUR(),cl=isClosed(k),o=getM(k),bd=o.budget||0,
  ex=S.exp.filter(e=>e.d.slice(0,7)==k),mt=sum(ex,e=>e.a),over=bd>0&&mt>bd,prevK=addMK(k,-1),
  spent=sk=>sum(S.exp.filter(e=>e.d.slice(0,7)==sk),e=>e.a),
- sk2=allKeys().filter(q=>spent(q)>0),avg=sk2.length?sum(sk2,spent)/sk2.length:0,
+ sk2=allKeys().filter(q=>spent(q)>0&&(isClosed(q)||q<CUR())),avg=sk2.length?sum(sk2,spent)/sk2.length:0,
  fixedRow=n=>{var now=sum(ex.filter(e=>cname(e.c)==n),e=>e.a),pv=sum(S.exp.filter(e=>e.d.slice(0,7)==prevK&&cname(e.c)==n),e=>e.a),dl=now-pv;
   return `<div class="row"><div class="ic">${cicon(n)}</div><div class="grow"><b>${n}</b><small>${now==0&&pv==0?'<span>Not this month</span>':pv?(dl>0?`<span class="n">▲ ${inr(dl)}</span> vs last month`:dl<0?`<span class="p">▼ ${inr(-dl)}</span> vs last month`:'same as last month'):'not used last month'}</small></div><div class="amt">${inr(now)}</div></div>`},
  regular={};ex.forEach(e=>{var n=cname(e.c);if(FIXED.indexOf(n)<0)regular[n]=(regular[n]||0)+e.a});
