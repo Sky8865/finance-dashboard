@@ -62,6 +62,7 @@ input:disabled{opacity:.45}
 .btn.ghost{background:var(--card2);color:var(--a1);border:1px solid var(--line)}
 .btn:disabled{opacity:.45}
 .btn.sm{height:34px;padding:0 12px;font-size:13px}
+.sipnote{font-size:13px;color:var(--a1);margin:0 2px 10px;display:flex;align-items:center;gap:6px}.sipnote.ok{color:var(--gr)}.sipnote.mute{color:var(--mute)}
 .link{background:none;border:0;color:var(--a1);font:500 14px Inter,system-ui;padding:6px 0;cursor:pointer}
 .lb{flex:1 1 130px;font-size:12.5px;color:var(--mute);min-width:0;display:flex;flex-direction:column;gap:5px}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -173,7 +174,8 @@ THEMES=[['noir','#f2c14e','Gold'],['ocean','#48cfff','Ocean'],['crimson','#ff5a6
 tab='home',sub='mf',selM=null,achSel=-1;
 
 var blank=()=>({opening:[],rds:[],months:[],closed:[],exp:[],rec:[],sip:[],mf:[],st:[],gold:[],fds:[],ins:[],goals:[],debts:[],target:0,reserve:100000,goalName:'Main goal',goldRate:0,goldGst:3,theme:'noir',lastBackup:''});
-function migrate(d){var s=Object.assign(blank(),d);if(!d.months&&Array.isArray(d.salary))s.months=d.salary.map((v,m)=>({k:Y+'-'+String(m+1).padStart(2,'0'),salary:v||0,planned:(d.planned||[])[m]||0,budget:0})).filter(x=>x.salary||x.planned);s.closed=s.closed||[];return s}
+function migrate(d){var s=Object.assign(blank(),d);if(!d.months&&Array.isArray(d.salary))s.months=d.salary.map((v,m)=>({k:Y+'-'+String(m+1).padStart(2,'0'),salary:v||0,planned:(d.planned||[])[m]||0,budget:0})).filter(x=>x.salary||x.planned);s.closed=s.closed||[];
+ (s.sip||[]).forEach(x=>{var f=s.mf.find(m=>m.n.trim().toLowerCase()==String(x.n).trim().toLowerCase());if(f)f.sip=x.a;else s.mf.push({n:x.n,i:0,c:0,sip:x.a,ret:0,lastSip:''})});s.sip=[];return s}
 function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d=='object')return migrate(d)}catch(e){}return blank()}
 var S=load(),OK=true;
 try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){OK=false}
@@ -212,15 +214,26 @@ var fdNow=f=>fdVal(f,Math.min(Date.now(),new Date(f.m))),fdEnd=f=>fdVal(f,f.m);
 function dayDiff(d){return Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5)}
 function openSum(){return sum(S.opening,x=>x.t=='out'?-x.a:x.a)}
 function rdInst(r){var t=today(),dd=Math.min(Math.max(+r.day||1,1),28),y=+r.s.slice(0,4),m=+r.s.slice(5,7),ds=[];
- for(var g=0;g<600;g++){var x=y+'-'+String(m).padStart(2,'0')+'-'+String(dd).padStart(2,'0');if(x>r.m)break;if(x>=r.s)ds.push(x);m++;if(m>12){m=1;y++}}
+ for(var g=0;g<600;g++){var x=y+'-'+String(m).padStart(2,'0')+'-'+String(dd).padStart(2,'0');if(x>=r.m)break;if(x>=r.s)ds.push(x);m++;if(m>12){m=1;y++}}
  return {paid:ds.filter(x=>x<=t).length,total:ds.length,next:ds.find(x=>x>t)||null}}
 function rdAnnuity(r,n){var i=(r.r||0)/1200;if(!n)return 0;if(!i)return r.a*n;return r.a*((Math.pow(1+i,n)-1)/i)*(1+i)}
 var rdVal=r=>rdAnnuity(r,rdInst(r).paid),rdMat=r=>rdAnnuity(r,rdInst(r).total);
+function sipWin(){var d=+today().slice(8,10);return d>=5&&d<=10}
+function sipAfter(){return +today().slice(8,10)>10}
+function addSip(f){f.i+=f.sip;f.c+=f.sip;f.lastSip=CUR();save()}
+function applySips(){if(!sipAfter())return;var n=0;S.mf.forEach(f=>{if((f.sip||0)>0&&f.lastSip!=CUR()){addSip(f);n++}});if(n)toast('Auto-added '+n+' SIP'+(n>1?'s':'')+' for '+mlabel(CUR()))}
+function sipStatus(){var L=S.mf.filter(f=>(f.sip||0)>0);if(!L.length)return '';var done=L.filter(f=>f.lastSip==CUR()).length,m=mlabel(CUR());
+ if(done==L.length)return `<div class="sipnote ok">✓ ${m} SIPs added</div>`;
+ if(sipWin())return `<div class="sipnote">SIP window open · add by 10th (${done}/${L.length} done)</div>`;
+ if(!sipAfter())return `<div class="sipnote mute">SIP opens on the 5th · ${done}/${L.length} done</div>`;return ''}
+function sipBtn(f,j){if(!(f.sip>0))return '';if(f.lastSip==CUR())return `<span class="pill g">SIP added</span>`;
+ if(sipWin())return `<button class="btn ghost sm" data-act="sip" data-i="${j}">Add SIP ${inr(f.sip)}</button>`;
+ return `<button class="btn ghost sm" disabled>${sipAfter()?'SIP pending':'SIP opens 5th'}</button>`}
 function addMo(d,m){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+m);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
 function applyRec(){var ym=CUR(),ch=false;S.rec.forEach(r=>{if(r.last!==ym){var dd=Math.min(Math.max(+r.day||1,1),28);S.exp.push({d:ym+'-'+String(dd).padStart(2,'0'),c:r.c,n:r.n,a:r.a,auto:1});r.last=ym;ch=true}});if(ch)save()}
 function stats(){
  var open=openSum(),sav=sum(monthKeys().filter(k=>k<=CUR()),actual),cash=open+sav,
- mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow),rdv=sum(S.rds.filter(r=>!r.moved),rdVal),sip=sum(S.sip,x=>x.a),
+ mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow),rdv=sum(S.rds.filter(r=>!r.moved),rdVal),sip=sum(S.mf,x=>x.sip||0),
  nw=cash+mc+sc+gv+fv+rdv,lv=Math.floor(Math.max(nw,0)/1e5)+1,
  sk=allKeys().filter(k=>mExp(k)>0),avg=sk.length?sum(sk,mExp)/sk.length:0,cover=avg>0?cash/avg:0,
  res=S.reserve==null?100000:S.reserve,goal=Math.max(cash-res,0),
@@ -253,7 +266,7 @@ var SCH={
  exp:[['d','date','Date'],['c','cat','Category'],['n','text','Note'],['a','num','Amount ₹']],
  opening:[['n','text','Source'],['a','num','Amount ₹']],
  sip:[['n','text','Fund name'],['a','num','Monthly ₹']],
- mf:[['n','text','Fund name'],['i','num','Invested ₹'],['c','num','Current value ₹']],
+ mf:[['n','text','Fund name'],['i','num','Invested ₹'],['c','num','Current value ₹'],['sip','num','Monthly SIP ₹']],
  st:[['n','text','Stock name'],['i','num','Invested ₹'],['c','num','Current value ₹']],
  gold:[['d','date','Date'],['g','num','Grams'],['r','num','Rate ₹/gm'],['gst','num','GST %']],
  fds:[['n','text','Bank'],['a','num','Amount ₹'],['r','num','Rate %'],['s','date','Start date'],['m','date','Maturity date']],
@@ -432,9 +445,9 @@ function spend(){
 function openSell(i){var x=S.st[i];if(!x)return;var s=document.getElementById('sheet');
  s.firstElementChild.innerHTML=`<h2>Sell ${esc(x.n)}</h2><div class="stats3" style="margin-bottom:12px"><div><div class="lbl">Invested</div><b>${inr(x.i)}</b></div><div><div class="lbl">Current</div><b>${inr(x.c)}</b></div><div><div class="lbl">Gain / loss</div><b class="${cls(x.c-x.i)}">${x.c-x.i>=0?'+':''}${inr(x.c-x.i)}</b></div></div><form data-k="sell" style="margin-top:0"><input type="hidden" name="_i" value="${i}"><label class="lb" style="flex:1 1 100%">Amount received ₹<input name="amt" type="number" inputmode="decimal" step="any" value="${x.c}" required></label><div style="width:100%;display:flex;gap:8px;margin-top:6px"><button class="btn" style="flex:1">Sell & add to savings</button><button type="button" class="btn ghost" data-act="closesheet">Cancel</button></div></form><small style="display:block;margin-top:10px">The amount goes to Savings history and the holding is removed.</small>`;s.classList.add('open')}
 function holdView(k,title){var a=S[k],i=sum(a,x=>x.i),c=sum(a,x=>x.c),pl=c-i;
- return `<div class="card"><div class="stats3"><div><div class="lbl">Invested</div><b>${inr(i)}</b></div><div><div class="lbl">Current</div><b>${inr(c)}</b></div><div><div class="lbl">Gain / loss</div><b class="${cls(pl)}">${pl>=0?'+':''}${inr(pl)}</b><small class="${cls(pl)}">${pl>=0?'+':''}${pct(pl,i)}%</small></div></div></div>
- <div class="card" style="margin-top:10px">${a.length?a.map((x,j)=>{var d=x.c-x.i;return `<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div><div class="mt">Invested ${inr(x.i)}</div></div><div class="rt"><input class="cv" data-cv="${k},${j}" type="number" inputmode="decimal" step="any" value="${x.c}" aria-label="Current value"><div class="mt ${cls(d)}" style="margin:0">${d>=0?'+':''}${pct(d,x.i)}%</div></div>${k=='st'?`<button class="btn ghost sm" data-act="sell" data-i="${j}">Sell</button>`:''}${del(k,j)}</div>`}).join(''):emptyBox('📈',`No ${title.toLowerCase()} yet`,'Add your first entry below.')}</div>
- <form data-k="${k}"><input name="n" placeholder="Name" required><input name="i" type="number" inputmode="decimal" step="any" placeholder="Invested ₹" required><input name="c" type="number" inputmode="decimal" step="any" placeholder="Current ₹"><button class="btn">Add</button></form>`}
+ return `${k=='mf'?sipStatus():''}<div class="card"><div class="stats3"><div><div class="lbl">Invested</div><b>${inr(i)}</b></div><div><div class="lbl">Current</div><b>${inr(c)}</b></div><div><div class="lbl">Gain / loss</div><b class="${cls(pl)}">${pl>=0?'+':''}${inr(pl)}</b><small class="${cls(pl)}">${pl>=0?'+':''}${pct(pl,i)}%</small></div></div></div>
+ <div class="card" style="margin-top:10px">${a.length?a.map((x,j)=>{var d=x.c-x.i;return `<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div><div class="mt">Invested ${inr(x.i)}</div></div><div class="rt"><input class="cv" data-cv="${k},${j}" type="number" inputmode="decimal" step="any" value="${x.c}" aria-label="Current value"><div class="mt ${cls(d)}" style="margin:0">${d>=0?'+':''}${pct(d,x.i)}%</div></div>${k=='st'?`<button class="btn ghost sm" data-act="sell" data-i="${j}">Sell</button>`:''}${k=='mf'?sipBtn(x,j):''}${del(k,j)}</div>`}).join(''):emptyBox('📈',`No ${title.toLowerCase()} yet`,'Add your first entry below.')}</div>
+ <form data-k="${k}"><input name="n" placeholder="Name" required><input name="i" type="number" inputmode="decimal" step="any" placeholder="Invested ₹" required><input name="c" type="number" inputmode="decimal" step="any" placeholder="Current ₹">${k=='mf'?'<input name="sip" type="number" inputmode="decimal" step="any" placeholder="Monthly SIP ₹ (optional)">':''}<button class="btn">Add</button></form>`}
 
 function goldView(){var T0=today(),g=sum(S.gold,x=>x.g),cost=sum(S.gold,x=>x.g*x.r*(1+(x.gst||0)/100)),gv=goldVal(),gg=S.goldGst==null?3:S.goldGst,base=S.goldRate||0,gst=base*gg/100,incl=base+gst;
  return `<div class="card"><div class="stats3"><div><div class="lbl">Holding</div><b>${+g.toFixed(3)} g</b></div><div><div class="lbl">Cost</div><b>${inr(cost)}</b></div><div><div class="lbl">Value now</div><b class="${cls(gv-cost)}">${inr(gv)}</b></div></div></div>
@@ -479,10 +492,11 @@ function rdView(){var L=S.rds.map((r,i)=>[r,i]);
   <div style="width:100%;margin-top:10px"><div class="mt" style="display:flex;justify-content:space-between"><span>${I.paid} of ${I.total} installments</span><span>Paid ${inr(I.paid*r.a)}</span></div>${bar(pct,'good')}</div>
   ${mat&&!r.moved?`<button class="btn" data-act="rdcash" data-i="${i}" style="width:100%;margin-top:6px">Move ${inr(rdMat(r))} to cash (savings)</button>`:''}</div>`}).join(''):emptyBox('🔁','No RDs yet','Add a recurring deposit below.')}</div>
  <form data-k="rds"><input name="n" placeholder="Bank" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Monthly ₹" required><input name="r" type="number" inputmode="decimal" step="any" placeholder="Rate %"><input name="day" type="number" inputmode="numeric" min="1" max="28" placeholder="Cut on day (1–28)" required><label class="lb">Start date<input name="s" type="date" required></label><label class="lb">Maturity date<input name="m" type="date" required></label><button class="btn">Add RD</button></form>`}
-function sipView(){return `<div class="card"><div class="stats3"><div><div class="lbl">Per month</div><b>${inr(sum(S.sip,x=>x.a))}</b></div></div></div>
- <div class="card" style="margin-top:10px">${S.sip.length?S.sip.map((x,i)=>`<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div></div><div class="amt">${inr(x.a)}</div>${del('sip',i)}</div>`).join(''):'<div class="empty">No SIPs yet.</div>'}</div>
- <form data-k="sip"><input name="n" placeholder="Fund name" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Monthly ₹" required><button class="btn">Add</button></form>`}
-
+function sipView(){var L=S.mf.map((f,j)=>[f,j]).filter(x=>(x[0].sip||0)>0),tot=sum(L,x=>x[0].sip);
+ return `<div class="card"><div class="stats3"><div><div class="lbl">Per month</div><b>${inr(tot)}</b></div><div><div class="lbl">Funds on SIP</div><b>${L.length}</b></div></div></div>
+ ${sipStatus()}
+ <div class="card" style="margin-top:10px">${L.length?L.map(([f,j])=>`<div class="row"><div class="grow"><div class="nm">${esc(f.n)}</div><div class="mt">${f.lastSip==CUR()?'Added this month':'Pending this month'}</div></div><div class="amt">${inr(f.sip)}</div></div>`).join(''):emptyBox('🔁','No SIPs yet','Set a monthly SIP on a fund in the Funds tab.')}</div>
+ <small style="display:block;margin-top:10px">Set or change SIP amounts from the Funds tab.</small>`}
 function debtView(){var owe=sum(S.debts.filter(d=>d.dir=='owe'),d=>Math.max(0,d.a-(d.p||0))),due=sum(S.debts.filter(d=>d.dir=='due'),d=>Math.max(0,d.a-(d.p||0)));
  return `<div class="card"><div class="stats3"><div><div class="lbl">I owe</div><b class="n">${inr(owe)}</b></div><div><div class="lbl">Owed to me</div><b class="p">${inr(due)}</b></div></div></div>
  <div class="card" style="margin-top:10px">${S.debts.length?S.debts.map((d,i)=>{var rem=d.a-(d.p||0),dir=d.dir=='owe'?'n':'p';return `<div class="row"><div class="grow"><div class="nm">${esc(d.n)}</div><div class="mt ${dir}">${d.dir=='owe'?'I owe':'Owed to me'} · total ${inr(d.a)}</div></div><div class="rt"><input class="cv" data-dp="${i}" type="number" inputmode="decimal" step="any" value="${d.p||0}" aria-label="Paid so far"><span class="pill ${remCls(rem,d.a)}">${rem<=0?'Settled':inr(rem)+' left'}</span></div>${del('debts',i)}</div>`}).join(''):'<div class="empty">No debts recorded.</div>'}</div>
@@ -526,7 +540,7 @@ document.addEventListener('submit',ev=>{var f=ev.target,k=f.dataset.k;if(!k)retu
  else if(k=='rds'){S.rds.push({n:v.n.trim(),a:+v.a,r:+v.r||0,day:+v.day||1,s:v.s,m:v.m});toast('RD added')}
  else if(k=='exp'){if(isClosed(v.d.slice(0,7))){toast('This month is closed');return}S.exp.push({d:v.d,c:v.c,n:(v.n||'').trim()||v.c,a:+v.a});selM=v.d.slice(0,7);toast('Expense added')}
  else if(k=='gold'){S.gold.push({d:v.d,g:+v.g,r:+v.r,gst:+v.gst||0});toast('Gold added')}
- else if(k=='mf'||k=='st'){S[k].push({n:v.n.trim(),i:+v.i,c:v.c===''||v.c==null?+v.i:+v.c});toast('Added')}
+ else if(k=='mf'||k=='st'){S[k].push({n:v.n.trim(),i:+v.i,c:v.c===''||v.c==null?+v.i:+v.c,sip:+v.sip||0,ret:+v.ret||0,lastSip:''});toast('Added')}
  else if(k=='months'){if(S.months.some(o=>o.k==v.k)){toast('Month already exists');return}
    S.months.push({k:v.k,salary:0,planned:0,budget:0,mexp:0});toast('Month added')}
  else if(k=='rec'){S.rec.push({n:v.n.trim(),c:v.c,a:+v.a,day:+v.day||1,last:''});applyRec();toast('Recurring added')}
@@ -567,6 +581,7 @@ document.addEventListener('click',ev=>{if(ev.target.id=='sheet')return sheet(fal
  if(a=='onbdone'){localStorage.setItem('lv-onb','1');render();return}
  if(a=='rdcash'){var rr=S.rds[+i];if(!rr||rr.moved)return;if(!confirm('Move '+inr(rdMat(rr))+' to cash savings?'))return;S.opening.push({n:'RD matured · '+rr.n,a:Math.round(rdMat(rr)*100)/100,t:'in',d:today()});rr.moved=true;save();render();toast('Moved to cash savings');return}
  if(a=='sell'){openSell(+i);return}
+ if(a=='sip'){var sf=S.mf[+i];if(!sf||!sipWin()||sf.lastSip==CUR())return;addSip(sf);render();toast('SIP added to '+sf.n);return}
  if(a=='fdcash'){var fd=S.fds[+i];if(!fd||fd.moved)return;if(!confirm('Move '+inr(fdEnd(fd))+' to cash savings?'))return;S.opening.push({n:'FD matured · '+fd.n,a:Math.round(fdEnd(fd)*100)/100});fd.moved=true;save();render();toast('Moved to cash savings');return}
  if(a=='tab')return go(b.dataset.t);
  if(a=='sub'){sub=b.dataset.s;render();return}
@@ -618,7 +633,7 @@ function showLock(on){var L=document.getElementById('lock');L.classList.toggle('
 function pinPress(d){if(d=='b')pinBuf=pinBuf.slice(0,-1);else if(pinBuf.length<4)pinBuf+=d;drawDots();
  if(pinBuf.length==4){var typed=pinBuf;sha(typed).then(x=>{if(x===localStorage.getItem(PIN_KEY)){showLock(false)}else{var L=document.getElementById('lock');L.classList.remove('shake');void L.offsetWidth;L.classList.add('shake');pinBuf='';drawDots();toast('Wrong PIN')}})}}
 function openPinSet(){var s=document.getElementById('sheet');s.firstElementChild.innerHTML=`<h2>${localStorage.getItem(PIN_KEY)?'Change PIN':'Set PIN'}</h2><form data-k="pinset" style="margin-top:0"><input name="p" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" required><button class="btn">Save PIN</button></form><small style="display:block;margin-top:10px">Keeps the app locked when you open or switch away. Your data is not encrypted.</small>`;s.classList.add('open')}
-applyRec();render();
+save();applySips();applyRec();render();
 if(localStorage.getItem(PIN_KEY))showLock(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&localStorage.getItem(PIN_KEY))showLock(true)});
 </script></body></html>
