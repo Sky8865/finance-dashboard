@@ -220,11 +220,11 @@ function addMo(d,m){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+m);ret
 function applyRec(){var ym=CUR(),ch=false;S.rec.forEach(r=>{if(r.last!==ym){var dd=Math.min(Math.max(+r.day||1,1),28);S.exp.push({d:ym+'-'+String(dd).padStart(2,'0'),c:r.c,n:r.n,a:r.a,auto:1});r.last=ym;ch=true}});if(ch)save()}
 function stats(){
  var open=openSum(),sav=sum(monthKeys().filter(k=>k<=CUR()),actual),cash=open+sav,
- mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow)+sum(S.rds.filter(r=>!r.moved),rdVal),sip=sum(S.sip,x=>x.a),
- nw=cash+mc+sc+gv+fv,lv=Math.floor(Math.max(nw,0)/1e5)+1,
+ mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow),rdv=sum(S.rds.filter(r=>!r.moved),rdVal),sip=sum(S.sip,x=>x.a),
+ nw=cash+mc+sc+gv+fv+rdv,lv=Math.floor(Math.max(nw,0)/1e5)+1,
  sk=allKeys().filter(k=>mExp(k)>0),avg=sk.length?sum(sk,mExp)/sk.length:0,cover=avg>0?cash/avg:0,
  res=S.reserve==null?100000:S.reserve,goal=Math.max(cash-res,0),
- parts=[['Cash (savings)',cash,'#56c2ff'],['Funds',mc,'#ff7aa8'],['Stocks',sc,'#ff8a3d'],['Gold',gv,'#ffd23f'],['FDs',fv,'#4f7cff']];
+ parts=[['Cash (savings)',cash,'#56c2ff'],['Funds',mc,'#ff7aa8'],['Stocks',sc,'#ff8a3d'],['Gold',gv,'#ffd23f'],['FDs',fv,'#4f7cff'],['RDs',rdv,'#94a3b8']];
  return {open:open,sav:sav,cash:cash,mc:mc,sc:sc,gv:gv,fv:fv,sip:sip,nw:nw,lv:lv,avg:avg,cover:cover,res:res,goal:goal,parts:parts,
   avgKnown:sk.length>0}
 }
