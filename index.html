@@ -61,6 +61,7 @@ input:disabled{opacity:.45}
 .btn{font:inherit;font-weight:600;height:44px;background:linear-gradient(90deg,var(--a3),var(--a1));color:#140e04;border:0;border-radius:12px;padding:0 18px;cursor:pointer;flex:0 0 auto}
 .btn.ghost{background:var(--card2);color:var(--a1);border:1px solid var(--line)}
 .btn:disabled{opacity:.45}
+.btn.sm{height:34px;padding:0 12px;font-size:13px}
 .link{background:none;border:0;color:var(--a1);font:500 14px Inter,system-ui;padding:6px 0;cursor:pointer}
 .lb{flex:1 1 130px;font-size:12.5px;color:var(--mute);min-width:0;display:flex;flex-direction:column;gap:5px}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -171,7 +172,7 @@ FQ={yearly:['Yearly',12],half:['Half-yearly',6],quarterly:['Quarterly',3],monthl
 THEMES=[['noir','#f2c14e','Gold'],['ocean','#48cfff','Ocean'],['crimson','#ff5a6a','Crimson'],['sunset','#ff9e4a','Sunset'],['rose','#ff6fa3','Rose'],['slate','#c9d6e3','Slate']],
 tab='home',sub='mf',selM=null,achSel=-1;
 
-var blank=()=>({opening:[],months:[],closed:[],exp:[],rec:[],sip:[],mf:[],st:[],gold:[],fds:[],ins:[],goals:[],debts:[],target:0,reserve:100000,goalName:'Main goal',goldRate:0,goldGst:3,theme:'noir',lastBackup:''});
+var blank=()=>({opening:[],rds:[],months:[],closed:[],exp:[],rec:[],sip:[],mf:[],st:[],gold:[],fds:[],ins:[],goals:[],debts:[],target:0,reserve:100000,goalName:'Main goal',goldRate:0,goldGst:3,theme:'noir',lastBackup:''});
 function migrate(d){var s=Object.assign(blank(),d);if(!d.months&&Array.isArray(d.salary))s.months=d.salary.map((v,m)=>({k:Y+'-'+String(m+1).padStart(2,'0'),salary:v||0,planned:(d.planned||[])[m]||0,budget:0})).filter(x=>x.salary||x.planned);s.closed=s.closed||[];return s}
 function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d=='object')return migrate(d)}catch(e){}return blank()}
 var S=load(),OK=true;
@@ -208,11 +209,18 @@ function actual(k){return (getM(k).planned||0)-mOut(k)}
 function goldVal(){var g=sum(S.gold,x=>x.g),incl=(S.goldRate||0)*(1+(S.goldGst==null?3:S.goldGst)/100);return incl>0?g*incl:sum(S.gold,x=>x.g*x.r*(1+(x.gst||0)/100))}
 function fdVal(f,at){if(!f.r||!f.s)return f.a;var t=Math.max(0,(new Date(at)-new Date(f.s))/315576e5);return f.a*Math.pow(1+f.r/400,4*t)}
 var fdNow=f=>fdVal(f,Math.min(Date.now(),new Date(f.m))),fdEnd=f=>fdVal(f,f.m);
+function dayDiff(d){return Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5)}
+function openSum(){return sum(S.opening,x=>x.t=='out'?-x.a:x.a)}
+function rdInst(r){var t=today(),dd=Math.min(Math.max(+r.day||1,1),28),y=+r.s.slice(0,4),m=+r.s.slice(5,7),ds=[];
+ for(var g=0;g<600;g++){var x=y+'-'+String(m).padStart(2,'0')+'-'+String(dd).padStart(2,'0');if(x>r.m)break;if(x>=r.s)ds.push(x);m++;if(m>12){m=1;y++}}
+ return {paid:ds.filter(x=>x<=t).length,total:ds.length,next:ds.find(x=>x>t)||null}}
+function rdAnnuity(r,n){var i=(r.r||0)/1200;if(!n)return 0;if(!i)return r.a*n;return r.a*((Math.pow(1+i,n)-1)/i)*(1+i)}
+var rdVal=r=>rdAnnuity(r,rdInst(r).paid),rdMat=r=>rdAnnuity(r,rdInst(r).total);
 function addMo(d,m){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+m);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
 function applyRec(){var ym=CUR(),ch=false;S.rec.forEach(r=>{if(r.last!==ym){var dd=Math.min(Math.max(+r.day||1,1),28);S.exp.push({d:ym+'-'+String(dd).padStart(2,'0'),c:r.c,n:r.n,a:r.a,auto:1});r.last=ym;ch=true}});if(ch)save()}
 function stats(){
- var open=sum(S.opening,x=>x.a),sav=sum(monthKeys().filter(k=>k<=CUR()),actual),cash=open+sav,
- mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow),sip=sum(S.sip,x=>x.a),
+ var open=openSum(),sav=sum(monthKeys().filter(k=>k<=CUR()),actual),cash=open+sav,
+ mc=sum(S.mf,x=>x.c),sc=sum(S.st,x=>x.c),gv=goldVal(),fv=sum(S.fds.filter(f=>!f.moved),fdNow)+sum(S.rds.filter(r=>!r.moved),rdVal),sip=sum(S.sip,x=>x.a),
  nw=cash+mc+sc+gv+fv,lv=Math.floor(Math.max(nw,0)/1e5)+1,
  sk=allKeys().filter(k=>mExp(k)>0),avg=sk.length?sum(sk,mExp)/sk.length:0,cover=avg>0?cash/avg:0,
  res=S.reserve==null?100000:S.reserve,goal=Math.max(cash-res,0),
@@ -234,13 +242,14 @@ function achievements(){var s=stats(),mk=monthKeys(),now=CUR();
   {e:'🔁',n:'Consistent',d:'Positive savings for 3 months in a row.',ok:streak(3,k=>getM(k).salary>0&&actual(k)>0)},
   {e:'🎯',n:'Goal crusher',d:'Reach your main goal target.',ok:S.target>0&&s.goal>=S.target},
   {e:'🥇',n:'Gold 50',d:'Hold 50 grams of gold.',ok:sum(S.gold,x=>x.g)>=50},
-  {e:'🔒',n:'FD holder',d:'Have an FD mature or move to cash.',ok:S.fds.some(f=>f.moved||new Date(f.m)<=new Date())},
+  {e:'🔒',n:'FD holder',d:'Have an FD mature or move to cash.',ok:S.fds.some(f=>f.moved||f.m<=today())},
   {e:'🤝',n:'Debt free',d:'Settle every debt you owe.',ok:S.debts.some(d=>d.dir=='owe')&&S.debts.filter(d=>d.dir=='owe').every(d=>d.a-(d.p||0)<=0)},
   {e:'🧩',n:'Diversified',d:'Hold 4 or more kinds of assets.',ok:s.parts.filter(p=>p[1]>0).length>=4}
  ]}
 
 /* ---------- edit ---------- */
 var SCH={
+ rds:[['n','text','Bank'],['a','num','Monthly ₹'],['r','num','Rate %'],['day','num','Deduction day'],['s','date','Start date'],['m','date','Maturity date']],
  exp:[['d','date','Date'],['c','cat','Category'],['n','text','Note'],['a','num','Amount ₹']],
  opening:[['n','text','Source'],['a','num','Amount ₹']],
  sip:[['n','text','Fund name'],['a','num','Monthly ₹']],
@@ -327,9 +336,9 @@ function home(){
  <div class="ach">${A.map((a,i)=>`<button class="${a.ok?'on':''} ${achSel==i?'sel':''}" data-act="ach" data-i="${i}"><span class="e">${a.e}</span>${a.n}</button>`).join('')}</div>
  ${achSel>-1?`<div class="card achd"><b>${A[achSel].e} ${A[achSel].n}</b><small style="display:block;margin-top:4px">${A[achSel].d}</small><span class="pill ${A[achSel].ok?'g':''}" style="margin-top:8px;display:inline-block">${A[achSel].ok?'Unlocked':'Locked'}</span></div>`:'<small style="display:block;margin-top:10px">Tap a badge to see how to unlock it.</small>'}
 
- <div class="sec"><span>Opening savings</span><span>${inr(s.open)}</span></div>
- <div class="card">${S.opening.length?S.opening.map((x,i)=>`<div class="row"><div class="grow">${esc(x.n)}</div><div class="amt">${inr(x.a)}</div>${del('opening',i)}</div>`).join(''):'<div class="empty">Bank balance, cash or old investments before January.</div>'}</div>
- <form data-k="opening"><input name="n" placeholder="Source" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Amount ₹" required><button class="btn">Add</button></form>
+ <div class="sec"><span>Savings history</span><span>${inr(s.open)}</span></div>
+ <div class="card">${S.opening.length?S.opening.map((x,i)=>({x,i})).reverse().map(({x,i})=>{var o=x.t=='out';return `<div class="row"><div class="ic">${o?'−':'+'}</div><div class="grow"><div class="nm">${esc(x.n)}</div><div class="mt">${x.d?fmtD(x.d):'Opening balance'}</div></div><div class="amt ${o?'n':'p'}">${o?'−':'+'}${inr(x.a)}</div>${del('opening',i)}</div>`}).join(''):emptyBox('🏦','No savings entries yet','Add your bank balance or cash below.')}</div>
+ <form data-k="opening"><select name="t"><option value="in">Money added</option><option value="out">Spent from savings</option></select><input name="n" placeholder="What for" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Amount ₹" required><button class="btn">Save</button></form>
 
  <div class="sec"><span>Settings</span></div>
  <div class="card">
@@ -420,9 +429,11 @@ function spend(){
  </div>`}
 
 /* ---------- Invest ---------- */
+function openSell(i){var x=S.st[i];if(!x)return;var s=document.getElementById('sheet');
+ s.firstElementChild.innerHTML=`<h2>Sell ${esc(x.n)}</h2><div class="stats3" style="margin-bottom:12px"><div><div class="lbl">Invested</div><b>${inr(x.i)}</b></div><div><div class="lbl">Current</div><b>${inr(x.c)}</b></div><div><div class="lbl">Gain / loss</div><b class="${cls(x.c-x.i)}">${x.c-x.i>=0?'+':''}${inr(x.c-x.i)}</b></div></div><form data-k="sell" style="margin-top:0"><input type="hidden" name="_i" value="${i}"><label class="lb" style="flex:1 1 100%">Amount received ₹<input name="amt" type="number" inputmode="decimal" step="any" value="${x.c}" required></label><div style="width:100%;display:flex;gap:8px;margin-top:6px"><button class="btn" style="flex:1">Sell & add to savings</button><button type="button" class="btn ghost" data-act="closesheet">Cancel</button></div></form><small style="display:block;margin-top:10px">The amount goes to Savings history and the holding is removed.</small>`;s.classList.add('open')}
 function holdView(k,title){var a=S[k],i=sum(a,x=>x.i),c=sum(a,x=>x.c),pl=c-i;
  return `<div class="card"><div class="stats3"><div><div class="lbl">Invested</div><b>${inr(i)}</b></div><div><div class="lbl">Current</div><b>${inr(c)}</b></div><div><div class="lbl">Gain / loss</div><b class="${cls(pl)}">${pl>=0?'+':''}${inr(pl)}</b><small class="${cls(pl)}">${pl>=0?'+':''}${pct(pl,i)}%</small></div></div></div>
- <div class="card" style="margin-top:10px">${a.length?a.map((x,j)=>{var d=x.c-x.i;return `<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div><div class="mt">Invested ${inr(x.i)}</div></div><div class="rt"><input class="cv" data-cv="${k},${j}" type="number" inputmode="decimal" step="any" value="${x.c}" aria-label="Current value"><div class="mt ${cls(d)}" style="margin:0">${d>=0?'+':''}${pct(d,x.i)}%</div></div>${del(k,j)}</div>`}).join(''):emptyBox('📈',`No ${title.toLowerCase()} yet`,'Add your first entry below.')}</div>
+ <div class="card" style="margin-top:10px">${a.length?a.map((x,j)=>{var d=x.c-x.i;return `<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div><div class="mt">Invested ${inr(x.i)}</div></div><div class="rt"><input class="cv" data-cv="${k},${j}" type="number" inputmode="decimal" step="any" value="${x.c}" aria-label="Current value"><div class="mt ${cls(d)}" style="margin:0">${d>=0?'+':''}${pct(d,x.i)}%</div></div>${k=='st'?`<button class="btn ghost sm" data-act="sell" data-i="${j}">Sell</button>`:''}${del(k,j)}</div>`}).join(''):emptyBox('📈',`No ${title.toLowerCase()} yet`,'Add your first entry below.')}</div>
  <form data-k="${k}"><input name="n" placeholder="Name" required><input name="i" type="number" inputmode="decimal" step="any" placeholder="Invested ₹" required><input name="c" type="number" inputmode="decimal" step="any" placeholder="Current ₹"><button class="btn">Add</button></form>`}
 
 function goldView(){var T0=today(),g=sum(S.gold,x=>x.g),cost=sum(S.gold,x=>x.g*x.r*(1+(x.gst||0)/100)),gv=goldVal(),gg=S.goldGst==null?3:S.goldGst,base=S.goldRate||0,gst=base*gg/100,incl=base+gst;
@@ -458,10 +469,16 @@ function insView(){
  <div class="card" style="margin-top:10px">${p.pay.length?p.pay.map((x,j)=>({x,j})).sort((a,b)=>a.x.d<b.x.d?1:-1).map(({x,j})=>`<div class="row"><div class="grow"><div class="nm">${inr(x.a)}</div><div class="mt">${fmtD(x.d)}</div></div><button class="ico" data-act="edit" data-k="ins" data-i="0" data-j="${j}" aria-label="Edit">${ICO_EDIT}</button><button class="ico d" data-act="delpay" data-k="ins" data-i="0" data-j="${j}" aria-label="Remove">${ICO_DEL}</button></div>`).join(''):'<div class="empty">No payments yet.</div>'}</div>`}
 
 function fdView(){var L=S.fds.map((f,i)=>[f,i]).sort((a,b)=>a[0].m<b[0].m?-1:1),T=Date.now();
- return `<div class="card">${L.length?L.map(([f,i])=>{var dl=Math.ceil((new Date(f.m)-T)/864e5),mat=dl<=0;
+ return `<div class="card">${L.length?L.map(([f,i])=>{var dl=dayDiff(f.m),mat=dl<=0;
  return `<div class="row"><div class="grow"><div class="nm">${esc(f.n)}</div><div class="mt">${inr(f.a)} · ${f.r?f.r+'% p.a.':'rate not set'}</div><div class="mt">Matures ${fmtD(f.m)}</div></div><div class="rt"><div class="amt">${inr(fdEnd(f))}</div><span class="pill ${f.moved?'g':dueCls(dl)}">${f.moved?'In cash':mat?'Matured':dl+' days left'}</span></div>${del('fds',i)}</div>${mat&&!f.moved?`<button class="btn" data-act="fdcash" data-i="${i}" style="width:100%;margin:0 0 12px">Move ${inr(fdEnd(f))} to cash (savings)</button>`:''}`}).join(''):emptyBox('🔒','No fixed deposits','Add an FD below to track maturity.')}</div>
  <form data-k="fds"><input name="n" placeholder="Bank" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Amount ₹" required><input name="r" type="number" inputmode="decimal" step="any" placeholder="Rate %"><label class="lb">Start date<input name="s" type="date"></label><label class="lb">Maturity date<input name="m" type="date" required></label><button class="btn">Add FD</button></form>`}
 
+function rdView(){var L=S.rds.map((r,i)=>[r,i]);
+ return `<div class="card">${L.length?L.map(([r,i])=>{var I=rdInst(r),mat=dayDiff(r.m)<=0,nd=I.next?dayDiff(I.next):null,dc=nd==null?'':nd<=3?'r':nd<=7?'a':nd<=15?'y':'',pct=I.total?I.paid/I.total*100:0;
+ return `<div class="row" style="flex-wrap:wrap"><div class="grow"><div class="nm">${esc(r.n)}</div><div class="mt">${inr(r.a)} a month · ${r.r?r.r+'% p.a.':'rate not set'} · cut on day ${r.day}</div><div class="mt">${fmtD(r.s)} → ${fmtD(r.m)}</div></div><div class="rt"><div class="amt">${inr(r.moved?0:mat?rdMat(r):rdVal(r))}</div>${r.moved?'<span class="pill g">In cash</span>':mat?'<span class="pill g">Matured</span>':nd!=null?`<span class="pill ${dc}">Next cut in ${nd} day${nd==1?'':'s'}</span>`:''}</div>${del('rds',i)}
+  <div style="width:100%;margin-top:10px"><div class="mt" style="display:flex;justify-content:space-between"><span>${I.paid} of ${I.total} installments</span><span>Paid ${inr(I.paid*r.a)}</span></div>${bar(pct,'good')}</div>
+  ${mat&&!r.moved?`<button class="btn" data-act="rdcash" data-i="${i}" style="width:100%;margin-top:6px">Move ${inr(rdMat(r))} to cash (savings)</button>`:''}</div>`}).join(''):emptyBox('🔁','No RDs yet','Add a recurring deposit below.')}</div>
+ <form data-k="rds"><input name="n" placeholder="Bank" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Monthly ₹" required><input name="r" type="number" inputmode="decimal" step="any" placeholder="Rate %"><input name="day" type="number" inputmode="numeric" min="1" max="28" placeholder="Cut on day (1–28)" required><label class="lb">Start date<input name="s" type="date" required></label><label class="lb">Maturity date<input name="m" type="date" required></label><button class="btn">Add RD</button></form>`}
 function sipView(){return `<div class="card"><div class="stats3"><div><div class="lbl">Per month</div><b>${inr(sum(S.sip,x=>x.a))}</b></div></div></div>
  <div class="card" style="margin-top:10px">${S.sip.length?S.sip.map((x,i)=>`<div class="row"><div class="grow"><div class="nm">${esc(x.n)}</div></div><div class="amt">${inr(x.a)}</div>${del('sip',i)}</div>`).join(''):'<div class="empty">No SIPs yet.</div>'}</div>
  <form data-k="sip"><input name="n" placeholder="Fund name" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Monthly ₹" required><button class="btn">Add</button></form>`}
@@ -472,11 +489,12 @@ function debtView(){var owe=sum(S.debts.filter(d=>d.dir=='owe'),d=>Math.max(0,d.
  <form data-k="debts"><input name="n" placeholder="Name" required><input name="a" type="number" inputmode="decimal" step="any" placeholder="Amount ₹" required><select name="dir"><option value="owe">I owe</option><option value="due">Owed to me</option></select><button class="btn">Add</button></form>`}
 
 function invest(){
- var subs=[['mf','Funds'],['st','Stocks'],['gold','Gold'],['fd','FDs'],['sip','SIP'],['ins','Insurance'],['debt','Debts']],body;
+ var subs=[['mf','Funds'],['st','Stocks'],['gold','Gold'],['fd','FDs'],['rd','RDs'],['sip','SIP'],['ins','Insurance'],['debt','Debts']],body;
  if(sub=='mf')body=holdView('mf','Funds');
  else if(sub=='st')body=holdView('st','Stocks');
  else if(sub=='gold')body=goldView();
  else if(sub=='fd')body=fdView();
+ else if(sub=='rd')body=rdView();
  else if(sub=='sip')body=sipView();
  else if(sub=='ins')body=insView();
  else body=debtView();
@@ -502,7 +520,10 @@ function sheet(o){var s=document.getElementById('sheet');if(o)s.firstElementChil
 document.addEventListener('submit',ev=>{var f=ev.target,k=f.dataset.k;if(!k)return;ev.preventDefault();var v=Object.fromEntries(new FormData(f));
  if(k=='pinset'){if(!/^\d{4}$/.test(v.p)){toast('PIN must be 4 digits');return}sha(v.p).then(x=>{localStorage.setItem(PIN_KEY,x);sheet(false);render();toast('App lock is on')});return}
  if(k=='edit'){if(!applyEdit(v))return;toast('Updated')}
- else if(k=='opening'||k=='sip'){S[k].push({n:v.n.trim(),a:+v.a});toast('Added')}
+ else if(k=='sip'){S.sip.push({n:v.n.trim(),a:+v.a});toast('Added')}
+ else if(k=='opening'){S.opening.push({n:v.n.trim(),a:+v.a,t:v.t||'in',d:today()});toast(v.t=='out'?'Expense recorded':'Savings added')}
+ else if(k=='sell'){var sx=S.st[+v._i];if(!sx)return;S.opening.push({n:'Sold · '+sx.n,a:+v.amt||0,t:'in',d:today()});S.st.splice(+v._i,1);toast('Sold, added to savings')}
+ else if(k=='rds'){S.rds.push({n:v.n.trim(),a:+v.a,r:+v.r||0,day:+v.day||1,s:v.s,m:v.m});toast('RD added')}
  else if(k=='exp'){if(isClosed(v.d.slice(0,7))){toast('This month is closed');return}S.exp.push({d:v.d,c:v.c,n:(v.n||'').trim()||v.c,a:+v.a});selM=v.d.slice(0,7);toast('Expense added')}
  else if(k=='gold'){S.gold.push({d:v.d,g:+v.g,r:+v.r,gst:+v.gst||0});toast('Gold added')}
  else if(k=='mf'||k=='st'){S[k].push({n:v.n.trim(),i:+v.i,c:v.c===''||v.c==null?+v.i:+v.c});toast('Added')}
@@ -544,6 +565,8 @@ document.addEventListener('click',ev=>{if(ev.target.id=='sheet')return sheet(fal
  if(a=='amt'){b.form.a.value=b.dataset.v;return}
  if(a=='note'){var nf=b.form;nf.n.value=b.dataset.v;nf.n.dispatchEvent(new Event('input',{bubbles:true}));return}
  if(a=='onbdone'){localStorage.setItem('lv-onb','1');render();return}
+ if(a=='rdcash'){var rr=S.rds[+i];if(!rr||rr.moved)return;if(!confirm('Move '+inr(rdMat(rr))+' to cash savings?'))return;S.opening.push({n:'RD matured · '+rr.n,a:Math.round(rdMat(rr)*100)/100,t:'in',d:today()});rr.moved=true;save();render();toast('Moved to cash savings');return}
+ if(a=='sell'){openSell(+i);return}
  if(a=='fdcash'){var fd=S.fds[+i];if(!fd||fd.moved)return;if(!confirm('Move '+inr(fdEnd(fd))+' to cash savings?'))return;S.opening.push({n:'FD matured · '+fd.n,a:Math.round(fdEnd(fd)*100)/100});fd.moved=true;save();render();toast('Moved to cash savings');return}
  if(a=='tab')return go(b.dataset.t);
  if(a=='sub'){sub=b.dataset.s;render();return}
