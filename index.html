@@ -173,6 +173,12 @@ input:disabled{opacity:.45}
 .conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:30}
 .conf i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:fall 1.9s ease-in forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+.qhead{display:flex;width:100%;justify-content:space-between;align-items:center;margin:12px 0;font:inherit;color:var(--ink);cursor:pointer}
+.qhead span{color:var(--a1);font-size:13px}
+.card[hidden]{display:none}
+.addrow{margin-top:14px}
+.mc .acts{gap:8px;margin-top:12px}
+.mc .acts button{flex:1;height:40px;padding:0 10px;background:var(--card2);color:var(--a1);border:1px solid var(--line);border-radius:10px;font:600 13px Inter,system-ui,sans-serif}
 </style></head>
 <body><main id="app"></main><div id="sheet"><div></div></div><div id="toast"></div><nav class="dock" id="dock"></nav>
 <div id="lock"><div class="lk-t">🔐 Paisa Vault</div><div class="lk-s">Enter your PIN</div><div id="dots"><span></span><span></span><span></span><span></span></div><div class="kp"><button data-act="pk" data-d="1">1</button><button data-act="pk" data-d="2">2</button><button data-act="pk" data-d="3">3</button><button data-act="pk" data-d="4">4</button><button data-act="pk" data-d="5">5</button><button data-act="pk" data-d="6">6</button><button data-act="pk" data-d="7">7</button><button data-act="pk" data-d="8">8</button><button data-act="pk" data-d="9">9</button><i></i><button data-act="pk" data-d="0">0</button><button data-act="pk" data-d="b" aria-label="Backspace">⌫</button></div></div>
@@ -297,7 +303,8 @@ function celebrate(){var A=achievements(),won=A.filter(a=>a.ok).map(a=>a.n),st=s
  var r=rankOf(st.nw);if(S.rank==null){S.rank=r.ix;save()}else if(r.ix>S.rank){S.rank=r.ix;save();toast('🏆 Rank up: '+r.name);sfx('fanfare');confetti()}else if(r.ix<S.rank){S.rank=r.ix;save()}
  if(S.target>0&&st.goal>=S.target&&!S.goalWon){S.goalWon=true;save();loot()}
  S.goals.forEach(g=>{if(g.t>0&&g.s>=g.t&&!g.won){g.won=true;save();loot()}});}
-function questsBlock(){var Q=questList();return `<div class="sec"><span>Weekly quests</span><span>${Q.filter(x=>x.done).length} / ${Q.length} done</span></div><div class="card">${Q.map(q=>`<div class="qrow"><div class="grow"><div class="nm">${q.t}</div><div class="mt">${q.s}</div><div style="margin-top:6px">${bar(q.p,q.done?'good':'')}</div></div><span class="pill ${q.done?'g':q.fail?'r':''}">${q.st}</span></div>`).join('')}</div>`}
+var qOpen=false;
+function questsBlock(){var Q=questList();return `<button class="card qhead" data-act="qtog" aria-expanded="${qOpen}"><b>Weekly quests</b><span>${Q.filter(x=>x.done).length} / ${Q.length} done ${qOpen?'▲':'▼'}</span></button><div class="card" style="margin-bottom:12px" ${qOpen?'':'hidden'}>${Q.map(q=>`<div class="qrow"><div class="grow"><div class="nm">${q.t}</div><div class="mt">${q.s}</div><div style="margin-top:6px">${bar(q.p,q.done?'good':'')}</div></div><span class="pill ${q.done?'g':q.fail?'r':''}">${q.st}</span></div>`).join('')}</div>`}
 function addMo(d,m){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+m);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
 function applyRec(){var ym=CUR(),ch=false;S.rec.forEach(r=>{if(r.last!==ym){var dd=Math.min(Math.max(+r.day||1,1),28);S.exp.push({d:ym+'-'+String(dd).padStart(2,'0'),c:r.c,n:r.n,a:r.a,auto:1});r.last=ym;ch=true}});if(ch)save()}
 function stats(){
@@ -702,6 +709,7 @@ document.addEventListener('click',ev=>{if(ev.target.id=='sheet')return sheet(fal
    if(!confirm('Buy '+w.n+' for '+inr(w.p)+'? It will be added to Spend (Wishlist) and deducted from savings.'+(w.p>stats().cash?' This is more than your current savings.':'')))return;
    var id='w'+Date.now();w.bought=id;S.exp.push({d:today(),c:'Wishlist',n:w.n,a:w.p,wid:id});S.opening.push({n:'Wishlist · '+w.n,a:w.p,t:'out',d:today(),wid:id});sfx('coin');save();render();toast('Bought '+w.n);return}
  if(a=='summary')return monthSummary(i);
+ if(a=='qtog'){qOpen=!qOpen;render();return}
  if(a=='diff'){S.diff=b.dataset.v;save();render();return}
  if(a=='snd'){S.sound=S.sound===false?true:false;save();render();return}
  if(a=='theme'){S.theme=b.dataset.t;save();render();return}
